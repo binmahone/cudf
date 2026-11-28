@@ -503,8 +503,10 @@ decompress_page_data(host_span<ColumnChunkDesc const> chunks,
                  "Unsupported Parquet compression type: " + parquet_compression_name(chunk.codec));
   }
 
+  auto active_codecs = select_active_codecs(chunks, {codecs.data(), codecs.size()});
+
   size_t total_pass_output_size = 0;
-  for (auto& codec : codecs) {
+  for (auto& codec : active_codecs) {
     // Use an empty span as pass page mask as we don't want to filter out dictionary pages
     codec.add_pages(chunks, pass_pages, codec_stats::page_selection::DICT_PAGES, {});
     total_pass_output_size += codec.total_output_size;
@@ -514,7 +516,7 @@ decompress_page_data(host_span<ColumnChunkDesc const> chunks,
   size_t num_comp_pages    = 0;
   size_t num_level_pages   = 0;
   size_t total_output_size = 0;
-  for (auto& codec : codecs) {
+  for (auto& codec : active_codecs) {
     codec.add_pages(
       chunks, subpass_pages, codec_stats::page_selection::NON_DICT_PAGES, subpass_page_mask);
     // at this point, the codec contains info for both dictionary pass pages and data subpass pages
@@ -591,7 +593,7 @@ decompress_page_data(host_span<ColumnChunkDesc const> chunks,
 
   size_t pass_decomp_offset    = 0;
   size_t subpass_decomp_offset = 0;
-  for (auto& codec : codecs) {
+  for (auto& codec : active_codecs) {
     if (codec.num_pages == 0 && codec.num_level_pages == 0) { continue; }
     // Use empty span as pass page mask as we don't want to filter out dictionary pages
     set_parameters(codec, pass_pages, {}, pass_decomp_pages.data(), true, pass_decomp_offset);
@@ -616,7 +618,7 @@ decompress_page_data(host_span<ColumnChunkDesc const> chunks,
     codec_exec_result{0, codec_status::FAILURE});
 
   int32_t start_pos = 0;
-  for (auto const& codec : codecs) {
+  for (auto const& codec : active_codecs) {
     if (codec.num_pages == 0) { continue; }
     CUDF_EXPECTS(is_supported_read_parquet(from_parquet_compression(codec.compression_type)),
                  "Unsupported compression type for Parquet reading");

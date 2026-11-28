@@ -20,6 +20,8 @@
 #include <cuda/stream>
 #include <thrust/binary_search.h>
 
+#include <algorithm>
+
 namespace cudf::io::parquet::detail {
 
 // Percentage of the total available input read limit that should be reserved for compressed
@@ -422,6 +424,23 @@ struct codec_stats {
                  page_selection selection,
                  host_span<bool const> page_mask);
 };
+
+/**
+ * @brief Retains codec statistics for compression types present in the column chunks.
+ *
+ * The returned prefix preserves codec order. Unsupported compression types must be rejected
+ * by the caller before selecting codecs.
+ */
+inline host_span<codec_stats> select_active_codecs(host_span<ColumnChunkDesc const> chunks,
+                                                   host_span<codec_stats> codecs)
+{
+  auto const end = std::remove_if(codecs.begin(), codecs.end(), [&](auto const& codec) {
+    return std::none_of(chunks.begin(), chunks.end(), [&](auto const& chunk) {
+      return chunk.codec == codec.compression_type;
+    });
+  });
+  return {codecs.data(), static_cast<std::size_t>(end - codecs.begin())};
+}
 
 /**
  * @brief Describes the input and output for a page decompressed by the codec.
