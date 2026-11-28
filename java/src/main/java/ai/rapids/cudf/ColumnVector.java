@@ -155,8 +155,7 @@ public final class ColumnVector extends ColumnView {
   /**
    * This is a very special constructor that should only ever be called by
    * fromViewWithContiguousAllocation.  It takes a cudf::column_view * instead of a cudf::column *.
-   * But to maintain memory ownership properly we need to slice the memory in the view off from
-   * a separate buffer that actually owns the memory allocation.
+   * The contiguous buffer keeps the allocation backing the native view alive.
    * @param viewAddress the address of the cudf::column_view
    * @param contiguousBuffer the buffer that this is based off of.
    */
@@ -992,12 +991,9 @@ public final class ColumnVector extends ColumnView {
     public OffHeapState(long viewHandle, DeviceMemoryBuffer contiguousBuffer) {
       assert viewHandle != 0;
       this.viewHandle = viewHandle;
-      BaseDeviceMemoryBuffer valid = getValid();
-      BaseDeviceMemoryBuffer data = getData();
-      BaseDeviceMemoryBuffer offsets = getOffsets();
-      toClose.add(data);
-      toClose.add(valid);
-      toClose.add(offsets);
+      // The contiguous buffer owns all addresses referenced by the native view. Borrowed buffer
+      // views are created by their accessors; constructing them here would read string offsets
+      // from the GPU solely to create non-owning wrappers.
       contiguousBuffer.incRefCount();
       toClose.add(contiguousBuffer);
     }
