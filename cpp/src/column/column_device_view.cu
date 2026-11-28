@@ -2,6 +2,8 @@
  * SPDX-FileCopyrightText: Copyright (c) 2019-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  */
+#include "utilities/device_view_staging.hpp"
+
 #include <cudf/column/column_device_view.cuh>
 #include <cudf/column/column_view.hpp>
 #include <cudf/detail/iterator.cuh>
@@ -72,7 +74,7 @@ create_device_view_from_view(ColumnView const& source,
   // A buffer of CPU memory is allocated to hold the ColumnDeviceView
   // objects. Once filled, the CPU memory is copied to device memory
   // and then set into the d_children member pointer.
-  auto staging_buffer = detail::make_pinned_vector_async<char>(descendant_storage_bytes, stream);
+  detail::device_view_staging_buffer<char> staging_buffer{descendant_storage_bytes, stream, "column"};
 
   // Each ColumnDeviceView instance may have child objects that
   // require setting some internal device pointers before being copied
@@ -96,7 +98,7 @@ create_device_view_from_view(ColumnView const& source,
   std::unique_ptr<ColumnDeviceView, decltype(deleter)> result{tmp_result.release(), deleter};
 
   // copy the CPU memory with all the children into device memory
-  detail::cuda_memcpy<char>(descendant_storage_data, staging_buffer, stream);
+  staging_buffer.copy(descendant_storage_data, staging_buffer.span());
   return result;
 }
 

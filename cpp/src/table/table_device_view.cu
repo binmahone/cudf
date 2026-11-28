@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#include "utilities/device_view_staging.hpp"
+
 #include <cudf/column/column_device_view.cuh>
 #include <cudf/detail/utilities/cuda_memcpy.hpp>
 #include <cudf/detail/utilities/vector_factories.hpp>
@@ -60,7 +62,7 @@ create_column_device_views(HostTableView source_view,
   // A buffer of CPU memory is allocated to hold the ColumnDeviceView
   // objects. Once filled, the CPU memory is then copied to device memory
   // and the pointer is set in the d_columns member.
-  auto h_buffer = cudf::detail::make_pinned_vector_async<int8_t>(padded_views_size_bytes, stream);
+  cudf::detail::device_view_staging_buffer<int8_t> h_buffer{padded_views_size_bytes, stream, "table"};
   // Each ColumnDeviceView instance may have child objects which may
   // require setting some internal device pointers before being copied
   // from CPU to device.
@@ -80,10 +82,10 @@ create_column_device_views(HostTableView source_view,
   auto d_columns = detail::child_columns_to_device_array<ColumnDeviceView>(
     source_view.begin(), source_view.end(), h_ptr, d_ptr);
 
-  auto const h_span = host_span<int8_t const>{h_buffer}.subspan(
+  auto const h_span = h_buffer.span().subspan(
     static_cast<int8_t const*>(h_ptr) - h_buffer.data(), views_size_bytes);
   auto const d_span = device_span<int8_t>{static_cast<int8_t*>(d_ptr), views_size_bytes};
-  cudf::detail::cuda_memcpy(d_span, h_span, stream);
+  h_buffer.copy(d_span, h_span);
   return std::make_pair(std::move(descendant_storage), d_columns);
 }
 
