@@ -57,12 +57,12 @@ for label in ('candidate', 'mutation'):
     command += ['-I'+str(path) for path in include]
     command += [str(Path(__file__).with_name('active_codec_probe.cu')), str(unit),
                 '-L'+str(a.sdk/'lib'), '-lcudf', '-Xlinker', '-rpath', '-Xlinker', str(a.sdk/'lib'),
-                '-o', str(a.output/label)]
+                '-o', str(a.output/(label+'.bin'))]
     commands.append(command)
     with (a.output/(label+'-build.log')).open('w') as log:
         subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=240)
     with (a.output/(label+'-results.jsonl')).open('w') as log:
-        result = subprocess.run(['numactl','--physcpubind=0',str(a.output/label)],
+        result = subprocess.run(['numactl','--physcpubind=0',str(a.output/(label+'.bin'))],
                                 stdout=log, stderr=subprocess.STDOUT, timeout=120)
     if label == 'candidate':
         assert result.returncode == 0
@@ -73,6 +73,6 @@ manifest = {'revision':subprocess.check_output(['git','-C',str(repo),'rev-parse'
             'commands':commands, 'mutation_rejected':True,
             'scope':'CPU component statistics and selector only; not a full reader correctness or query performance test',
             'files':{str(path):hashlib.sha256(path.read_bytes()).hexdigest()
-                     for path in (source,header,unit,a.output/'candidate')}}
+                     for path in (source,header,unit,a.output/'candidate.bin')}}
 (a.output/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 print(json.dumps(manifest))
