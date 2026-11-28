@@ -119,13 +119,13 @@ int main(int argc, char** argv)
     cudf::bitmask_type bits = 0xfffffffd;
     CUDF_CUDA_TRY(cudaMemcpy(data, input, sizeof(input), cudaMemcpyHostToDevice));
     CUDF_CUDA_TRY(cudaMemcpy(mask, &bits, sizeof(bits), cudaMemcpyHostToDevice));
-    cudf::column_view leaf{{cudf::type_id::INT32}, 3, data, mask, 1};
-    cudf::column_view nested{{cudf::type_id::STRUCT}, 3, nullptr, nullptr, 0, 0, {leaf}};
-    cudf::column_view sliced{{cudf::type_id::INT32}, 3, data, nullptr, 0, 1};
+    cudf::column_view leaf{cudf::data_type{cudf::type_id::INT32}, 3, data, mask, 1};
+    cudf::column_view nested{cudf::data_type{cudf::type_id::STRUCT}, 3, nullptr, nullptr, 0, 0, {leaf}};
+    cudf::column_view sliced{cudf::data_type{cudf::type_id::INT32}, 3, data, nullptr, 0, 1};
     cudf::table_view table{{nested, sliced}};
-    cudf::mutable_column_view mutable_leaf{{cudf::type_id::INT32}, 3, data, mask, 1};
+    cudf::mutable_column_view mutable_leaf{cudf::data_type{cudf::type_id::INT32}, 3, data, mask, 1};
     cudf::mutable_column_view mutable_nested{
-      {cudf::type_id::STRUCT}, 3, nullptr, nullptr, 0, 0, {mutable_leaf}};
+      cudf::data_type{cudf::type_id::STRUCT}, 3, nullptr, nullptr, 0, 0, {mutable_leaf}};
 
     for (int i = 0; i < 24; ++i) {
       auto table_view = cudf::table_device_view::create(table, consumer, mr);
