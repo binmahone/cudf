@@ -12,6 +12,7 @@
 
 using namespace cudf::io::parquet::detail;
 using cudf::host_span;
+using cudf::io::parquet::Compression;
 
 static auto codecs()
 {
