@@ -43,3 +43,26 @@ for mode in control isolated; do
       2>&1 | tee "$root/$mode-$scope.log"
   done
 done
+mkdir -p "$root/unsafe/utilities"
+python3 - "$source" "$root" <<'PY'
+import pathlib,sys
+source,root=map(pathlib.Path,sys.argv[1:])
+text=(source/'cpp/src/utilities/device_view_staging.hpp').read_text()
+guard='cudf::detail::sync_stream(allocation);'
+assert text.count(guard)==1
+(root/'unsafe/utilities/device_view_staging.hpp').write_text(text.replace(guard,''))
+PY
+/usr/local/cuda-13.1/bin/nvcc -I"$root/unsafe" "${common[@]}" \
+  "$source/cpp/benchmarks/device_view_staging_probe.cu" \
+  -L"$sdk/lib" -lcudf -Xlinker -rpath -Xlinker "$sdk/lib" \
+  -Xlinker -z -Xlinker defs -ldl -lpthread -o "$root/unsafe-reuse-probe"
+set +e
+LIBCUDF_DEVICE_VIEW_STAGING=isolated "$root/unsafe-reuse-probe" reuse \
+  > "$root/unsafe-reuse.log" 2>&1
+readonly mutation_status=$?
+set -e
+[[ $mutation_status == 1 ]]
+grep -q 'DEVICE_VIEW_REUSE_GUARD: pending H2D storage reused early' "$root/unsafe-reuse.log"
+printf '%s\n' 'UNSAFE_REUSE_MUTATION_REJECTED'
+sha256sum "$root/unsafe-reuse-probe" "$root/unsafe/utilities/device_view_staging.hpp" \
+  >> "$root/artifacts.sha256"
