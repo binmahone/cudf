@@ -1561,7 +1561,7 @@ if(CUDF_BUILD_TESTUTIL)
   target_link_libraries(
     cudftestutil_objects
     PUBLIC cudf::cudftestutil GTest::gmock GTest::gtest
-    PRIVATE cudf::cudftestutil_impl
+    PRIVATE cudf::cudftestutil_impl nvtx3::nvtx3-cpp
   )
   add_library(cudf::cudftestutil_objects ALIAS cudftestutil_objects)
 
