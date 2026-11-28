@@ -5,6 +5,8 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import tarfile
+import urllib.request
 
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--sdk', type=Path, required=True)
@@ -32,7 +34,16 @@ text = header.read_text()
 old = 'return {codecs.data(), static_cast<std::size_t>(end - codecs.begin())};'
 assert text.count(old) == 1
 mutation.write_text(text.replace(old, 'return codecs;'))
-include = [repo/'cpp/src', repo/'cpp/src/io/parquet', a.sdk/'include', repo/'cpp/include',
+archive = a.output / 'thread-pool.tar.gz'
+with urllib.request.urlopen('https://codeload.github.com/bshoshany/thread-pool/tar.gz/097aa718f25d44315cadb80b407144ad455ee4f9', timeout=60) as response:
+    archive.write_bytes(response.read())
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == '8e54280b4d9af3e4d2fd3dfa3f8d1198fc1c3a572d6f22c5eaf1abe38f2db0a8'
+with tarfile.open(archive) as tar:
+    for entry in tar.getmembers():
+        assert not entry.name.startswith('/') and '..' not in Path(entry.name).parts
+    tar.extractall(a.output/'dependencies')
+thread_pool, = (a.output/'dependencies').glob('thread-pool-*')
+include = [thread_pool/'include', repo/'cpp/src', repo/'cpp/src/io/parquet', a.sdk/'include', repo/'cpp/include',
            a.sdk/'CCCL/libcudacxx/include', a.sdk/'CCCL/thrust', a.sdk/'CCCL/cub',
            a.sdk/'rmm/cpp/include', a.sdk/'nvtx3/c/include',
            a.sdk/'rapids_logger/include', a.sdk/'spdlog/include']
