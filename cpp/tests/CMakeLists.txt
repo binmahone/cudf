@@ -366,7 +366,7 @@ ConfigureTest(
   GPUS 1
   PERCENT 100
 )
-ConfigureTest(PARQUET_ACTIVE_CODECS_TEST io/parquet_active_codecs_test.cu)
+ConfigureTest(PARQUET_ACTIVE_CODECS_TEST io/parquet_active_codecs_test.cu io/parquet_test.cpp)
 ConfigureTest(COMPACT_PROTOCOL_READER_TEST io/compact_protocol_reader_test.cpp)
 ConfigureTest(PARQUET_FOOTER_FACADE_TEST io/experimental/parquet_footer_facade_test.cpp)
 ConfigureTest(
