@@ -9,10 +9,35 @@
 
 #include <cudf/column/column_factories.hpp>
 #include <cudf/concatenate.hpp>
+#include <cudf/copying.hpp>
 
+#include <string>
 #include <vector>
 
 struct StringsConcatenateTest : public cudf::test::BaseFixture {};
+
+TEST_F(StringsConcatenateTest, LargeSlicedInputsWithEmptyAndNull)
+{
+  std::string const first(2 * 1024 * 1024, 'a');
+  std::string const last(2 * 1024 * 1024, 'z');
+  std::vector<std::string> const values{"prefix", first, "", "", last, "suffix"};
+  std::vector<bool> const valid{true, true, true, false, true, true};
+  cudf::test::strings_column_wrapper input(values.begin(), values.end(), valid.begin());
+  auto const sliced = cudf::slice(input, {1, 5});
+  auto const empty  = cudf::make_empty_column(cudf::type_id::STRING);
+  // Four MiB per nonempty input exceeds the memcpy branch threshold, including the empty input.
+  std::vector<cudf::column_view> const columns{sliced[0], empty->view(), sliced[0], sliced[0]};
+  std::vector<std::string> expected_values;
+  std::vector<bool> expected_valid;
+  for (int i = 0; i < 3; ++i) {
+    expected_values.insert(expected_values.end(), values.begin() + 1, values.begin() + 5);
+    expected_valid.insert(expected_valid.end(), valid.begin() + 1, valid.begin() + 5);
+  }
+  cudf::test::strings_column_wrapper expected(
+    expected_values.begin(), expected_values.end(), expected_valid.begin());
+  auto const result = cudf::concatenate(columns);
+  CUDF_TEST_EXPECT_COLUMNS_EQUAL(*result, expected);
+}
 
 TEST_F(StringsConcatenateTest, Concatenate)
 {

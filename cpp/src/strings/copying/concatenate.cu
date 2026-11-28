@@ -64,6 +64,46 @@ struct chars_size_transform {
   }
 };
 
+struct chars_copy_range {
+  char const* data;
+  size_t size;
+};
+
+struct chars_copy_range_transform {
+  __device__ chars_copy_range operator()(column_device_view const& col) const
+  {
+    if (col.size() == 0) { return {nullptr, 0}; }
+    auto const offsets   = col.child(strings_column_view::offsets_column_index);
+    auto const d_offsets = cudf::detail::input_offsetalator(offsets.head(), offsets.type());
+    auto const first     = d_offsets[col.offset()];
+    auto const last      = d_offsets[col.offset() + col.size()];
+    return {col.head<char>() + first, static_cast<size_t>(last - first)};
+  }
+};
+
+void copy_chars_with_batched_offsets(column_device_view const* views,
+                                     size_t count,
+                                     char* destination,
+                                     cuda::stream_ref stream,
+                                     cudf::memory_resources mr)
+{
+  CUDF_FUNC_RANGE();
+  auto ranges =
+    cuda::device_buffer<chars_copy_range>(stream, mr.get_temporary_mr(), count, cuda::no_init);
+  thrust::transform(rmm::exec_policy_nosync(stream, mr.get_temporary_mr()),
+                    views,
+                    views + count,
+                    ranges.begin(),
+                    chars_copy_range_transform{});
+  auto const host_ranges = cudf::detail::make_host_vector_async(ranges, stream);
+  stream.sync();
+  for (auto const& range : host_ranges) {
+    if (range.size == 0) { continue; }
+    CUDF_CUDA_TRY(cudf::detail::memcpy_async(destination, range.data, range.size, stream));
+    destination += range.size;
+  }
+}
+
 auto create_strings_device_views(host_span<column_view const> views,
                                  cuda::stream_ref stream,
                                  cudf::memory_resources mr)
@@ -282,25 +322,8 @@ std::unique_ptr<column> concatenate(host_span<column_view const> columns,
                                                           d_new_chars);
       CUDF_CUDA_TRY(cudaGetLastError());
     } else {
-      // Memcpy each input chars column (more efficient for very large strings)
-      for (auto column = columns.begin(); column != columns.end(); ++column) {
-        size_type column_size = column->size();
-        if (column_size == 0)  // nothing to do
-          continue;            // empty column may not have children
-        size_type column_offset   = column->offset();
-        column_view offsets_child = column->child(strings_column_view::offsets_column_index);
-
-        auto const bytes_offset = get_offset_value(offsets_child, column_offset, stream);
-        auto const bytes_end = get_offset_value(offsets_child, column_size + column_offset, stream);
-        // copy the chars column data
-        auto d_chars     = column->head<char>() + bytes_offset;
-        auto const bytes = bytes_end - bytes_offset;
-
-        CUDF_CUDA_TRY(cudf::detail::memcpy_async(d_new_chars, d_chars, bytes, stream));
-
-        // get ready for the next column
-        d_new_chars += bytes;
-      }
+      // Fetch all source ranges together before submitting the large character copies.
+      copy_chars_with_batched_offsets(d_views, columns.size(), d_new_chars, stream, mr);
     }
   }
 
